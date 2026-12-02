@@ -49,13 +49,17 @@ button svg { width: 36px; height: 36px; fill: currentColor; }
 
 /* ===== スタート ===== */
 #start { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; padding: 56px 72px; }
-/* マザボ画像を重ねて置き、順番にフェードで切り替える。タイトルは下側に重ねる */
+/* マザボ画像を重ねて置き、前の画像を下に残したまま次の画像を上からフェードで重ねる
+   （マザボは同じなので、パーツだけが入れ替わって見える）。タイトルは下側に重ねる */
 .start-visual {
   position: relative; aspect-ratio: 1 / 1; width: 100%; max-height: calc(100vh - 112px); justify-self: center; overflow: hidden;
 }
 #start-board, #start-board .slide { position: absolute; inset: 0; }
-#start-board .slide { background: center / cover; opacity: 0; transition: opacity 1.2s var(--ease); }
-#start-board .slide.active { opacity: 1; }
+#start-board { z-index: 0; } /* スライドの重なり順をこの中だけに閉じ込め、タイトルを上に出す */
+/* will-change で常に同じ描き方にして、フェードが終わった瞬間に画質が切り替わって見えるのを防ぐ */
+#start-board .slide { background: center / cover; opacity: 0; transition: opacity 1.5s ease-in-out; will-change: opacity; }
+#start-board .slide.prev { opacity: 1; z-index: 1; transition: none; }
+#start-board .slide.active { opacity: 1; z-index: 2; }
 .start-visual::after {
   content: ""; position: absolute; inset: 45% 0 0; pointer-events: none;
   background: linear-gradient(transparent, rgba(16,20,17,.92));
@@ -110,7 +114,7 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 #order-img { position: relative; height: 190px; }
 #order-img .variant {
   position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px;
-  opacity: 0; transition: opacity .6s var(--ease);
+  opacity: 0; transition: opacity .6s var(--ease); will-change: opacity;
 }
 #order-img .variant.active { opacity: 1; }
 #order-img .thumb { flex: 1; min-height: 0; }

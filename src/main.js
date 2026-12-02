@@ -24,13 +24,15 @@ let lastRecord = null, lastInputAt = 0, returnTimer = null, slideTimer = null, v
 setBoardImages(document.documentElement);
 
 // container の子要素を順番に .active にして切り替える。止めるための interval ID を返す
+// 直前のものには .prev を付けるので、CSS で下に残しておけば上から重ねるように切り替えられる
 function rotate(container, ms) {
   const items = [...container.children];
-  items.forEach((el, i) => el.classList.toggle('active', i === 0));
+  items.forEach((el, i) => { el.classList.toggle('active', i === 0); el.classList.remove('prev'); });
   if (items.length < 2) return null;
   let i = 0;
   return setInterval(() => {
-    items[i].classList.remove('active');
+    items.forEach(el => el.classList.remove('prev'));
+    items[i].classList.replace('active', 'prev');
     i = (i + 1) % items.length;
     items[i].classList.add('active');
   }, ms);
