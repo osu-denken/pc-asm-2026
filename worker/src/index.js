@@ -21,7 +21,8 @@ export default {
     }
 
     if (req.method === 'POST') {
-      if (req.headers.get('Authorization') !== `Bearer ${env.TOKEN}`) return json({ error: 'unauthorized' }, 401);
+      // TOKEN 未設定のまま公開しても書き込めないようにする
+      if (!env.TOKEN || req.headers.get('Authorization') !== `Bearer ${env.TOKEN}`) return json({ error: 'unauthorized' }, 401);
       const records = await req.json();
       if (!Array.isArray(records)) return json({ error: 'bad request' }, 400);
       const stmt = env.DB.prepare(

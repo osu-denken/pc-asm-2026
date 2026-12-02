@@ -46,7 +46,7 @@ export const Ranking = (() => {
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = `ranking-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // 未送信の記録をまとめて送る。オフラインや失敗時は次の機会に再送する

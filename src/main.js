@@ -7,17 +7,34 @@ import { sound } from './sound.js';
 
 const RING = 264; // タイマー円周（2π×42）
 const SLIDE_MS = 3000; // スタート画面のマザボ画像を切り替える間隔
+const VARIANT_MS = 1500; // ストレージ（ハードディスク / SSD）の画像を切り替える間隔
+const SCAN_COOLDOWN_MS = 1500; // 同じQRを続けて読んだときに無視する時間
+const IDLE_MS = 10_000; // 名前入力が止まってから自動で戻る数え直しを再開するまで
 
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const icon = name => `<svg><use href="#i-${name}"/></svg>`;
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const game = { order: [], installed: [], step: 0, startedAt: 0, timer: null, playing: false };
+// starting: カウントダウン中（スタートの二重押し防止）、playing: QRを受け付けている間
+const game = { order: [], installed: [], step: 0, startedAt: 0, timer: null, starting: false, playing: false };
 let lastScan = { code: '', at: 0 };
-let lastRecord = null, returnTimer = null, slideTimer = null, variantTimer = null;
+let lastRecord = null, lastInputAt = 0, returnTimer = null, slideTimer = null, variantTimer = null;
 
 setBoardImages(document.documentElement);
+
+// container の子要素を順番に .active にして切り替える。止めるための interval ID を返す
+function rotate(container, ms) {
+  const items = [...container.children];
+  items.forEach((el, i) => el.classList.toggle('active', i === 0));
+  if (items.length < 2) return null;
+  let i = 0;
+  return setInterval(() => {
+    items[i].classList.remove('active');
+    i = (i + 1) % items.length;
+    items[i].classList.add('active');
+  }, ms);
+}
 
 // ===== 画面切り替え =====
 
@@ -31,15 +48,9 @@ function show(id) {
 $('start-board').innerHTML = boardImages().map(img => `<div class="slide" style="background-image:${cssUrl(img)}"></div>`).join('');
 function showStart() {
   show('start');
+  lastRecord = null;
   renderRanking($('start-ranking'));
-  const slides = $('start-board').children;
-  let i = 0;
-  slides[0].classList.add('active');
-  slideTimer = setInterval(() => {
-    slides[i].classList.remove('active');
-    i = (i + 1) % slides.length;
-    slides[i].classList.add('active');
-  }, SLIDE_MS);
+  slideTimer = rotate($('start-board'), SLIDE_MS);
 }
 
 // ===== ゲーム =====
@@ -61,7 +72,10 @@ function shuffle(list) {
 const elapsed = () => (performance.now() - game.startedAt) / 1000;
 
 async function startGame() {
+  if (game.starting || game.playing) return;
+  game.starting = true;
   Object.assign(game, { order: shuffle(Object.keys(PARTS)), installed: [], step: 0 });
+  lastScan = { code: '', at: 0 };
   for (const type in PARTS) {
     const slot = $('slot-' + type);
     slot.className = 'slot';
@@ -80,6 +94,7 @@ async function startGame() {
   sound.go();
 
   game.startedAt = performance.now();
+  game.starting = false;
   game.playing = true;
   clearInterval(game.timer);
   game.timer = setInterval(() => {
@@ -110,16 +125,9 @@ function nextPart() {
 function showVariants(variants) {
   clearInterval(variantTimer);
   const multi = variants.length > 1;
-  $('order-img').innerHTML = variants.map((p, i) =>
-    `<div class="variant${i ? '' : ' active'}">${thumb(p)}${multi ? `<span>${p.name}<small>${p.desc}</small></span>` : ''}</div>`).join('');
-  if (!multi) return;
-  const items = $('order-img').children;
-  let i = 0;
-  variantTimer = setInterval(() => {
-    items[i].classList.remove('active');
-    i = (i + 1) % items.length;
-    items[i].classList.add('active');
-  }, 1500);
+  $('order-img').innerHTML = variants.map(p =>
+    `<div class="variant">${thumb(p)}${multi ? `<span>${p.name}<small>${p.desc}</small></span>` : ''}</div>`).join('');
+  variantTimer = rotate($('order-img'), VARIANT_MS);
 }
 
 function toast(text, kind) {
@@ -134,7 +142,7 @@ function onScan(text) {
   if (!game.playing) return;
   const code = text.trim().toUpperCase();
   const now = Date.now();
-  if (code === lastScan.code && now - lastScan.at < 1500) return;
+  if (code === lastScan.code && now - lastScan.at < SCAN_COOLDOWN_MS) return;
   lastScan = { code, at: now };
 
   const [head, type, id] = code.split(':');
@@ -162,6 +170,9 @@ async function finish(cleared) {
   clearInterval(game.timer);
   clearInterval(variantTimer);
   const sec = Number(elapsed().toFixed(1));
+  // 結果のマザボは、実際に入れたパーツの画像（SSD を入れたなら SSD 入り）にする
+  const image = game.installed.find(p => p.image)?.image;
+  $('result-board').style.backgroundImage = cleared && image ? cssUrl(image) : '';
   $('result-board').classList.toggle('fail', !cleared);
   $('pc-name').value = '';
   $('name-field').classList.toggle('hidden', !cleared);
@@ -199,25 +210,28 @@ async function bootSequence() {
 
 // ===== 結果画面 =====
 
-// 一定時間でスタート画面に戻る。名前の入力中は止めて、入力が終わったら数え直す
+// 一定時間でスタート画面に戻る。名前を入力している間は止めて、入力が止まったら数え直す
+// （カーソルを置いたまま離れても、いつかは戻るようにフォーカスではなく最後の入力で判断する）
 function startReturnTimer() {
   let left = config.resultReturnSec;
   const note = () => { $('return-note').textContent = `${left}秒後にスタート画面にもどります`; };
   note();
   returnTimer = setInterval(() => {
-    if (document.activeElement === $('pc-name')) left = config.resultReturnSec;
+    if (Date.now() - lastInputAt < IDLE_MS) left = config.resultReturnSec;
     else if (--left <= 0) return showStart();
     note();
   }, 1000);
 }
 
 $('pc-name').addEventListener('input', e => {
+  lastInputAt = Date.now();
   if (!lastRecord) return;
   Ranking.rename(lastRecord.id, e.target.value.trim());
   renderRanking($('result-ranking'));
 });
 $('pc-name').addEventListener('change', () => Ranking.push());
-$('pc-name').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+// 日本語入力の変換確定の Enter では抜けない
+$('pc-name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); });
 
 function renderRanking(el) {
   const n = config.rankingTop;
