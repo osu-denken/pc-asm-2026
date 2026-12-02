@@ -98,7 +98,8 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 
 #order { display: grid; grid-template-columns: 150px 1fr; gap: 20px; align-items: center; }
 #order .overline { grid-column: 1 / -1; }
-#order-img { height: 150px; }
+#order-img { height: 150px; display: flex; gap: 8px; }
+#order-img .thumb { flex: 1; }
 #order-img .thumb { height: 100%; }
 #order-name { font-size: 44px; font-weight: 700; color: var(--tertiary); line-height: 1.2; }
 #order-desc { font-size: 18px; color: var(--on-surface-variant); margin-top: 6px; line-height: 1.5; }

@@ -27,8 +27,8 @@ npm run preview  # ビルド結果の確認
 | `src/data/config.json` | 結果画面から戻るまでの秒数、ランキング表示件数 |
 | `public/img/` | マザボ画像（空 / パーツ入り / SSD 入り） |
 
-QR の中身は `PART:種類:ID`（例 `PART:CPU:001`）。種類は `parts.json` のキー。
-同じ `group` のパーツ（ハードディスクと SSD）は 1 回のゲームでどちらか一方だけ出る。
+QR の中身は `PART:種類:ID`（例 `PART:CPU:001`）。種類は `parts.json` のキーで、入れる場所を表す。
+ストレージは ID で中身を区別し、`PART:STORAGE:001` がハードディスク、`PART:STORAGE:002` が SSD。どちらを入れても正解。
 
 ## ランキング
 - クリアした記録はブラウザ（localStorage）に保存される

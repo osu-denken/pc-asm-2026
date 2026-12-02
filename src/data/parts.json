@@ -24,19 +24,13 @@
       "area": { "x": 3.7, "y": 49.4, "w": 74.2, "h": 10.1 }
     },
     "STORAGE": {
-      "name": "ハードディスク",
-      "desc": "写真やゲームをしまっておく倉庫",
-      "boot": "Hard Disk",
-      "group": "storage",
-      "area": { "x": 62.1, "y": 66.3, "w": 36.5, "h": 25.3 }
-    },
-    "SSD": {
-      "name": "SSD",
-      "desc": "速くて小さい倉庫。最近のパソコンの主流",
-      "boot": "SSD",
-      "group": "storage",
-      "image": "img/motherboard-ssd.png",
-      "area": { "x": 62.1, "y": 66.3, "w": 36.5, "h": 25.3 }
+      "name": "ストレージ",
+      "desc": "写真やゲームをしまっておく倉庫。SSD でも ハードディスク でもOK",
+      "area": { "x": 62.1, "y": 66.3, "w": 36.5, "h": 25.3 },
+      "variants": {
+        "001": { "name": "ハードディスク", "boot": "Hard Disk" },
+        "002": { "name": "SSD", "boot": "SSD", "image": "img/motherboard-ssd.png" }
+      }
     }
   }
 }
