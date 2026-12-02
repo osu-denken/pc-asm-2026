@@ -5,6 +5,6 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "pc-asm-ranking"
-database_id = "ここに wrangler d1 create の出力を入れる"
+database_id = "b7bfb308-08a8-43b8-9527-68ffcda04af1"
 
 # TOKEN は `npx wrangler secret put TOKEN` で設定する
