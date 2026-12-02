@@ -17,10 +17,11 @@
 
     <!-- スタート -->
     <section id="start" class="screen">
-      <div id="start-board"></div>
-      <div class="start-text">
+      <div class="start-visual">
+        <div id="start-board"></div>
         <h1>パソコンを<br>組み立てよう！</h1>
-        <div class="part-list" id="part-list"></div>
+      </div>
+      <div class="start-text">
         <p>画面に出たパーツを机からさがして、<br>QRコードをカメラにかざしてね。</p>
         <button class="btn-start"><svg><use href="#i-play"/></svg>スタート</button>
         <div class="ranking" id="start-ranking"></div>
@@ -43,11 +44,9 @@
         </div>
         <div class="card" id="order">
           <div class="overline">つぎはこれをさがそう</div>
+          <div id="order-name"></div>
           <div id="order-img"></div>
-          <div>
-            <div id="order-name"></div>
-            <div id="order-desc"></div>
-          </div>
+          <div id="order-desc"></div>
         </div>
         <div class="card cam-card">
           <div id="cam"><video id="video" playsinline muted></video></div>

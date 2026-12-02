@@ -1,65 +1,54 @@
-import jsQR from 'jsqr';
 import './style.css';
-import data from './data/parts.json';
 import config from './data/config.json';
+import { PARTS, TIME_LIMIT, pieceOf, variantsOf, allPieces, boardImages, setBoardImages, cssUrl, areaStyle, thumb } from './parts.js';
 import { Ranking } from './ranking.js';
+import { startScanner } from './scanner.js';
+import { sound } from './sound.js';
 
-// QRの中身は「PART:種類:ID」（例：PART:CPU:001）。パーツや画像の設定は data/parts.json
-// 種類が入れる場所を表し、variants があるパーツ（ストレージ）は ID で中身（ハードディスク / SSD）を区別する
-const PARTS = data.parts;
-const TIME_LIMIT = data.timeLimit;
 const RING = 264; // タイマー円周（2π×42）
+const SLIDE_MS = 3000; // スタート画面のマザボ画像を切り替える間隔
 
-let order = [], installed = [], step = 0, startedAt = 0, timer = null, playing = false;
-let lastCode = '', lastAt = 0;
-let lastRecord = null, returnTimer = null;
 const $ = id => document.getElementById(id);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const icon = name => `<svg><use href="#i-${name}"/></svg>`;
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// CSS変数の url() はCSSファイル基準で解決されるので、ページ基準の絶対URLにして渡す
-const cssUrl = path => `url('${new URL(path, location.href)}')`;
+const game = { order: [], installed: [], step: 0, startedAt: 0, timer: null, playing: false };
+let lastScan = { code: '', at: 0 };
+let lastRecord = null, returnTimer = null, slideTimer = null, variantTimer = null;
 
-// QRの種類とIDから、実際のパーツ（ストレージなら ハードディスク か SSD）を求める
-function pieceOf(type, id) {
-  const part = PARTS[type];
-  if (!part) return null;
-  if (!part.variants) return { type, id, ...part };
-  const variant = part.variants[id];
-  return variant && { type, id, ...part, ...variant };
-}
-// 印刷やテスト用に、すべてのパーツをカード単位で並べる
-const allPieces = () => Object.entries(PARTS).flatMap(([type, p]) =>
-  p.variants ? Object.keys(p.variants).map(id => pieceOf(type, id)) : [pieceOf(type, '001')]);
-const variantsOf = type => PARTS[type].variants ? Object.keys(PARTS[type].variants).map(id => pieceOf(type, id)) : [pieceOf(type, '001')];
+setBoardImages(document.documentElement);
 
-// パーツの位置と画像をCSS変数にする
-function areaStyle(piece) {
-  const { area, image } = piece;
-  return `--x:${area.x};--y:${area.y};--w:${area.w};--h:${area.h};` + (image ? `--img:${cssUrl(image)};` : '');
+// ===== 画面切り替え =====
+
+function show(id) {
+  for (const s of ['start', 'game', 'result']) $(s).classList.toggle('hidden', s !== id);
+  clearInterval(slideTimer);
+  clearInterval(returnTimer);
 }
 
-// 画像上の縦横比（%なので w:h がそのまま比率）を保って表示する
-function thumb(piece) {
-  const ratio = piece.area.w / piece.area.h;
-  return `<div class="thumb"><div class="crop" style="${areaStyle(piece)}--r:${ratio}"></div></div>`;
+// スタート画面：マザボ画像（空 → 完成 → SSD入り…）を順番に切り替えて見せる
+$('start-board').innerHTML = boardImages().map(img => `<div class="slide" style="background-image:${cssUrl(img)}"></div>`).join('');
+function showStart() {
+  show('start');
+  renderRanking($('start-ranking'));
+  const slides = $('start-board').children;
+  let i = 0;
+  slides[0].classList.add('active');
+  slideTimer = setInterval(() => {
+    slides[i].classList.remove('active');
+    i = (i + 1) % slides.length;
+    slides[i].classList.add('active');
+  }, SLIDE_MS);
 }
 
-document.documentElement.style.setProperty('--empty', cssUrl(data.images.empty));
-document.documentElement.style.setProperty('--full', cssUrl(data.images.full));
+// ===== ゲーム =====
 
-// スタート画面のパーツ紹介とマザボのスロットを作る
-for (const piece of allPieces()) {
-  $('part-list').insertAdjacentHTML('beforeend', `<div class="part-item">${thumb(piece)}${piece.name}</div>`);
-}
-for (const type in PARTS) {
-  $('board').insertAdjacentHTML('beforeend', `<div class="slot" id="slot-${type}"></div>`);
-}
+for (const type in PARTS) $('board').insertAdjacentHTML('beforeend', `<div class="slot" id="slot-${type}"></div>`);
 
 // 毎回ちがう順番にする（前回と同じパーツから始まらないようにする）
 function shuffle(list) {
-  const prevFirst = order[0];
+  const prevFirst = game.order[0];
   do {
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -69,21 +58,10 @@ function shuffle(list) {
   return list;
 }
 
-function show(id) {
-  for (const s of ['start', 'game', 'result']) $(s).classList.toggle('hidden', s !== id);
-}
-
-function showStart() {
-  clearInterval(returnTimer);
-  renderRanking($('start-ranking'));
-  show('start');
-}
+const elapsed = () => (performance.now() - game.startedAt) / 1000;
 
 async function startGame() {
-  clearInterval(returnTimer);
-  order = shuffle(Object.keys(PARTS));
-  installed = [];
-  step = 0;
+  Object.assign(game, { order: shuffle(Object.keys(PARTS)), installed: [], step: 0 });
   for (const type in PARTS) {
     const slot = $('slot-' + type);
     slot.className = 'slot';
@@ -93,17 +71,18 @@ async function startGame() {
   setTimer(TIME_LIMIT);
   show('game');
   nextPart();
-  await startCamera();
+  const ok = await startScanner($('video'), onScan, () => game.playing);
+  if (!ok) $('cam-note').textContent = `カメラが使えません（キー1〜${allPieces().length}でテスト可）`;
 
   $('count').classList.remove('hidden');
-  for (const n of [3, 2, 1]) { $('count').textContent = n; beep(440); await wait(700); }
+  for (const n of [3, 2, 1]) { $('count').textContent = n; sound.count(); await wait(700); }
   $('count').classList.add('hidden');
-  beep(880);
+  sound.go();
 
-  startedAt = performance.now();
-  playing = true;
-  clearInterval(timer);
-  timer = setInterval(() => {
+  game.startedAt = performance.now();
+  game.playing = true;
+  clearInterval(game.timer);
+  game.timer = setInterval(() => {
     const left = Math.max(0, TIME_LIMIT - elapsed());
     setTimer(left);
     if (left <= 0) finish(false);
@@ -117,18 +96,31 @@ function setTimer(left) {
 }
 
 function nextPart() {
-  const type = order[step], part = PARTS[type];
+  const type = game.order[game.step], part = PARTS[type];
   document.querySelectorAll('.slot').forEach(s => { s.classList.remove('target'); s.innerHTML = ''; });
   const slot = $('slot-' + type);
   slot.classList.add('target');
-  const below = part.area.y < 10;
-  slot.innerHTML = `<div class="slot-label${below ? ' below' : ''}">${part.name} をここに入れよう</div>`;
-  $('order-img').innerHTML = variantsOf(type).map(thumb).join('');
+  slot.innerHTML = `<div class="slot-label${part.area.y < 10 ? ' below' : ''}">${part.name} をここに入れよう</div>`;
+  showVariants(variantsOf(type));
   $('order-name').textContent = part.name;
   $('order-desc').textContent = part.desc;
 }
 
-function elapsed() { return (performance.now() - startedAt) / 1000; }
+// つぎのパーツの画像。候補が複数（ハードディスク / SSD）なら名前付きで順番に切り替える
+function showVariants(variants) {
+  clearInterval(variantTimer);
+  const multi = variants.length > 1;
+  $('order-img').innerHTML = variants.map((p, i) =>
+    `<div class="variant${i ? '' : ' active'}">${thumb(p)}${multi ? `<span>${p.name}</span>` : ''}</div>`).join('');
+  if (!multi) return;
+  const items = $('order-img').children;
+  let i = 0;
+  variantTimer = setInterval(() => {
+    items[i].classList.remove('active');
+    i = (i + 1) % items.length;
+    items[i].classList.add('active');
+  }, 1500);
+}
 
 function toast(text, kind) {
   const t = $('toast');
@@ -139,45 +131,42 @@ function toast(text, kind) {
 }
 
 function onScan(text) {
-  if (!playing) return;
+  if (!game.playing) return;
   const code = text.trim().toUpperCase();
   const now = Date.now();
-  if (code === lastCode && now - lastAt < 1500) return;
-  lastCode = code; lastAt = now;
+  if (code === lastScan.code && now - lastScan.at < 1500) return;
+  lastScan = { code, at: now };
 
   const [head, type, id] = code.split(':');
   const piece = head === 'PART' && pieceOf(type, id);
   if (!piece) return;
 
-  if (type === order[step]) {
-    beep(880); setTimeout(() => beep(1320), 90);
+  if (type === game.order[game.step]) {
+    sound.ok();
     // かざしたパーツの画像（SSD かハードディスクか）でスロットを埋める
     const slot = $('slot-' + type);
     slot.style.cssText = areaStyle(piece);
     slot.className = 'slot crop done';
     slot.innerHTML = '';
-    installed.push(piece);
+    game.installed.push(piece);
     toast(`${piece.name} OK`, 'ok');
-    step++;
-    if (step === order.length) finish(true); else nextPart();
-  } else if (order.indexOf(type) < step) {
-    beep(160);
-    toast(`${piece.name} はもう入れたよ`, 'ng');
+    if (++game.step === game.order.length) finish(true); else nextPart();
   } else {
-    beep(160);
-    toast(`それは ${piece.name}`, 'ng');
+    sound.ng();
+    toast(game.order.indexOf(type) < game.step ? `${piece.name} はもう入れたよ` : `それは ${piece.name}`, 'ng');
   }
 }
 
 async function finish(cleared) {
-  playing = false;
-  clearInterval(timer);
+  game.playing = false;
+  clearInterval(game.timer);
+  clearInterval(variantTimer);
   const sec = Number(elapsed().toFixed(1));
   $('result-board').classList.toggle('fail', !cleared);
   $('pc-name').value = '';
   $('name-field').classList.toggle('hidden', !cleared);
   if (cleared) {
-    lastRecord = Ranking.add(sec, installed.map(p => p.boot));
+    lastRecord = Ranking.add(sec, game.installed.map(p => p.boot));
     await wait(900);
     await bootSequence();
     $('result-title').textContent = 'パソコン完成！';
@@ -186,26 +175,39 @@ async function finish(cleared) {
     $('result-sub').textContent = '';
   } else {
     lastRecord = null;
-    beep(200);
+    sound.timeup();
     $('result-title').textContent = 'タイムアップ';
-    $('result-time').innerHTML = `${step}<small>/ ${order.length} パーツ</small>`;
+    $('result-time').innerHTML = `${game.step}<small>/ ${game.order.length} パーツ</small>`;
     $('result-rank').textContent = '';
     $('result-sub').textContent = 'もう一回チャレンジしてみよう。';
   }
-  renderRanking($('result-ranking'));
   show('result');
+  renderRanking($('result-ranking'));
   startReturnTimer();
 }
+
+async function bootSequence() {
+  const lines = ['Monoichi BIOS v1.0', '', ...game.installed.map(p => p.boot.padEnd(16, '.') + ' OK'), '', 'Starting PC...'];
+  const el = $('boot');
+  el.textContent = '';
+  el.classList.remove('hidden');
+  for (const line of lines) { el.textContent += line + '\n'; sound.tick(); await wait(180); }
+  sound.boot();
+  await wait(900);
+  el.classList.add('hidden');
+}
+
+// ===== 結果画面 =====
 
 // 一定時間でスタート画面に戻る。名前の入力中は止めて、入力が終わったら数え直す
 function startReturnTimer() {
   let left = config.resultReturnSec;
   const note = () => { $('return-note').textContent = `${left}秒後にスタート画面にもどります`; };
   note();
-  clearInterval(returnTimer);
   returnTimer = setInterval(() => {
-    if (document.activeElement === $('pc-name')) { left = config.resultReturnSec; note(); return; }
-    if (--left <= 0) showStart(); else note();
+    if (document.activeElement === $('pc-name')) left = config.resultReturnSec;
+    else if (--left <= 0) return showStart();
+    note();
   }, 1000);
 }
 
@@ -228,63 +230,7 @@ function renderRanking(el) {
   el.innerHTML = `<h2>ランキング TOP${n}</h2>` + (list.length ? `<ol>${html}</ol>` : `<div class="empty">まだ記録がありません</div>`);
 }
 
-async function bootSequence() {
-  const lines = ['Monoichi BIOS v1.0', '', ...installed.map(p => p.boot.padEnd(16, '.') + ' OK'), '', 'Starting PC...'];
-  const el = $('boot');
-  el.textContent = '';
-  el.classList.remove('hidden');
-  for (const line of lines) { el.textContent += line + '\n'; beep(1200); await wait(180); }
-  beep(523); setTimeout(() => beep(784), 150); setTimeout(() => beep(1047), 300);
-  await wait(900);
-  el.classList.add('hidden');
-}
-
-// 効果音
-let audio;
-function beep(freq) {
-  audio ??= new AudioContext();
-  const osc = audio.createOscillator(), gain = audio.createGain();
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(.15, audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .2);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(); osc.stop(audio.currentTime + .2);
-}
-
-// カメラ＆QR読み取り
-let stream, detector;
-async function startCamera() {
-  if (stream) return;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
-  } catch (e) {
-    $('cam-note').textContent = `カメラが使えません（キー1〜${allPieces().length}でテスト可）`;
-    return;
-  }
-  $('video').srcObject = stream;
-  await $('video').play();
-  if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] });
-  scanLoop();
-}
-
-const canvas = document.createElement('canvas');
-const ctx = canvas.getContext('2d', { willReadFrequently: true });
-async function scanLoop() {
-  const v = $('video');
-  if (playing && v.videoWidth) {
-    let text = null;
-    if (detector) {
-      const codes = await detector.detect(v).catch(() => []);
-      text = codes[0]?.rawValue;
-    } else {
-      canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-      ctx.drawImage(v, 0, 0);
-      text = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data;
-    }
-    if (text) onScan(text);
-  }
-  setTimeout(scanLoop, 100);
-}
+// ===== 操作 =====
 
 // テスト用：数字キーでQR読み取りの代わり（名前入力中は無効）
 document.addEventListener('keydown', e => {

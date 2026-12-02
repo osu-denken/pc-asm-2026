@@ -1,17 +1,13 @@
 import qrcode from 'qrcode-generator';
-import data from './data/parts.json';
+import { allPieces } from './parts.js';
 
 // QRの中身は「PART:種類:ID」。種類が入れる場所、ID がストレージの中身（001 ハードディスク / 002 SSD）を表す
-const cards = Object.entries(data.parts).flatMap(([type, p]) =>
-  p.variants
-    ? Object.entries(p.variants).map(([id, v]) => ({ name: v.name, code: `PART:${type}:${id}` }))
-    : [{ name: p.name, code: `PART:${type}:001` }]);
-
 function render() {
   const copies = parseInt(document.getElementById('copies').value, 10) || 1;
   let html = '';
   for (let i = 0; i < copies; i++) {
-    for (const { name, code } of cards) {
+    for (const { name, type, id } of allPieces()) {
+      const code = `PART:${type}:${id}`;
       const qr = qrcode(0, 'M');
       qr.addData(code);
       qr.make();
