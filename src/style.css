@@ -107,7 +107,7 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 /* つぎのパーツ：名前 → 画像 → 説明 の縦並び。候補が複数（ストレージ）なら画像を順番に切り替える */
 #order { display: flex; flex-direction: column; gap: 10px; }
 #order-name { font-size: 44px; font-weight: 700; color: var(--tertiary); line-height: 1.2; }
-#order-img { position: relative; height: 170px; }
+#order-img { position: relative; height: 190px; }
 #order-img .variant {
   position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px;
   opacity: 0; transition: opacity .6s var(--ease);
@@ -115,6 +115,7 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 #order-img .variant.active { opacity: 1; }
 #order-img .thumb { flex: 1; min-height: 0; }
 #order-img .variant span { font-size: 18px; font-weight: 700; text-align: center; }
+#order-img .variant small { display: block; font-size: 15px; font-weight: 400; color: var(--on-surface-variant); }
 #order-desc { font-size: 18px; color: var(--on-surface-variant); line-height: 1.5; }
 
 .cam-card { padding: 16px; flex: 1; display: flex; flex-direction: column; min-height: 0; }

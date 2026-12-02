@@ -111,7 +111,7 @@ function showVariants(variants) {
   clearInterval(variantTimer);
   const multi = variants.length > 1;
   $('order-img').innerHTML = variants.map((p, i) =>
-    `<div class="variant${i ? '' : ' active'}">${thumb(p)}${multi ? `<span>${p.name}</span>` : ''}</div>`).join('');
+    `<div class="variant${i ? '' : ' active'}">${thumb(p)}${multi ? `<span>${p.name}<small>${p.desc}</small></span>` : ''}</div>`).join('');
   if (!multi) return;
   const items = $('order-img').children;
   let i = 0;
