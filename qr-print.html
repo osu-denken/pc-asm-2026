@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      body { font-family: "BIZ UDPGothic", "Meiryo", sans-serif; margin: 0; padding: 10mm; }
+      form { margin-bottom: 8mm; display: flex; gap: 8px; align-items: center; }
+      input { width: 5em; font: inherit; }
+      #cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
+      .card { border: 1px dashed #999; padding: 6mm; text-align: center; font-size: 28px; font-weight: bold; break-inside: avoid; }
+      .card img { display: block; margin: 4mm auto; width: 60mm; height: 60mm; image-rendering: pixelated; }
+      .card small { font-size: 12px; font-family: monospace; font-weight: normal; }
+      @media print { form { display: none; } }
+    </style>
+  </head>
+  <body>
+    <form id="form">
+      ID <input id="id" value="001">
+      セット数 <input id="sets" type="number" value="1" min="1">
+      <button>作成</button>
+      <button type="button" onclick="print()">印刷</button>
+      <a href="./">ゲームにもどる</a>
+    </form>
+    <div id="cards"></div>
+    <script type="module" src="./src/qr-print.js"></script>
+  </body>
+</html>
