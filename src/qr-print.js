@@ -21,5 +21,6 @@ function render() {
   document.getElementById('cards').innerHTML = html;
 }
 
+document.getElementById('size').addEventListener('change', e => { document.body.className = e.target.value; });
 document.getElementById('form').addEventListener('submit', e => { e.preventDefault(); render(); });
 render();

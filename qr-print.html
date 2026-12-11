@@ -10,12 +10,21 @@
       .card { border: 1px dashed #999; padding: 6mm; text-align: center; font-size: 28px; font-weight: bold; break-inside: avoid; }
       .card img { display: block; margin: 4mm auto; width: 60mm; height: 60mm; image-rendering: pixelated; }
       .card small { font-size: 12px; font-family: monospace; font-weight: normal; }
+      /* 小さいサイズ：パーツに貼る用 */
+      body.small #cards { grid-template-columns: repeat(4, 1fr); gap: 5mm; }
+      body.small .card { padding: 3mm; font-size: 14px; }
+      body.small .card img { width: 30mm; height: 30mm; margin: 2mm auto; }
+      body.small .card small { font-size: 8px; }
       @media print { form { display: none; } }
     </style>
   </head>
   <body>
     <form id="form">
       セット数 <input id="copies" type="number" value="1" min="1" max="50">
+      <select id="size">
+        <option value="">大きいサイズ（60 mm）</option>
+        <option value="small">小さいサイズ（30 mm・パーツに貼る用）</option>
+      </select>
       <button>作成</button>
       <button type="button" onclick="print()">印刷</button>
       <a href="./">ゲームにもどる</a>
