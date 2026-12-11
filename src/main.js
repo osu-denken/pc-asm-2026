@@ -180,9 +180,10 @@ async function finish(cleared) {
   clearInterval(game.timer);
   clearInterval(variantTimer);
   const sec = Number(elapsed().toFixed(1));
-  // 結果のマザボは、実際に入れたパーツの画像（SSD を入れたなら SSD 入り）にする
-  const image = game.installed.find(p => p.image)?.image;
-  $('result-board').style.backgroundImage = cleared && image ? cssUrl(image) : '';
+  // 結果のマザボは、完成画像に専用画像を持つパーツ（SSD・CPUクーラー）の切り抜きを重ねる
+  $('result-board').innerHTML = cleared
+    ? game.installed.filter(p => p.image).map(p => `<div class="slot crop" style="${areaStyle(p)}"></div>`).join('')
+    : '';
   $('result-board').classList.toggle('fail', !cleared);
   $('pc-name').value = '';
   $('name-field').classList.toggle('hidden', !cleared);

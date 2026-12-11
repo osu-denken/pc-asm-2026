@@ -154,7 +154,7 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 
 /* ===== 結果 ===== */
 #result { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; padding: 56px 72px; }
-#result-board { aspect-ratio: 1 / 1; width: 100%; max-height: calc(100vh - 112px); justify-self: center; background: var(--full) center / cover; }
+#result-board { position: relative; aspect-ratio: 1 / 1; width: 100%; max-height: calc(100vh - 112px); justify-self: center; background: var(--full) center / cover; }
 #result-board.fail { background-image: var(--empty); filter: saturate(.4) brightness(.6); }
 .result-text { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 #result-title { font-size: 48px; font-weight: 700; }
