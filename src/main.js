@@ -59,24 +59,32 @@ function showStart() {
 
 for (const type in PARTS) $('board').insertAdjacentHTML('beforeend', `<div class="slot" id="slot-${type}"></div>`);
 
-// 毎回ちがう順番にする（前回と同じパーツから始まらないようにする）
-function shuffle(list) {
-  const prevFirst = game.order[0];
-  do {
-    for (let i = list.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [list[i], list[j]] = [list[j], list[i]];
-    }
-  } while (list[0] === prevFirst);
-  return list;
+// 取り付け済みのパーツだけを前提とする候補からランダムに選ぶ
+function shuffle(parts, prevFirst) {
+  const remaining = Object.keys(parts);
+  const order = [];
+  const installed = new Set();
+  while (remaining.length) {
+    const ready = remaining.filter(type => (parts[type].requires ?? []).every(req => installed.has(req)));
+    if (!ready.length) throw new Error(`Unresolved part dependencies: ${remaining.join(', ')}`);
+
+    // 前回と同じパーツから始めない。ただし候補が1つしかない場合は許容する
+    const candidates = !order.length && ready.length > 1 ? ready.filter(type => type !== prevFirst) : ready;
+    const type = candidates[Math.floor(Math.random() * candidates.length)];
+    order.push(type);
+    installed.add(type);
+    remaining.splice(remaining.indexOf(type), 1);
+  }
+  return order;
 }
 
 const elapsed = () => (performance.now() - game.startedAt) / 1000;
 
 async function startGame() {
   if (game.starting || game.playing) return;
+  const order = shuffle(PARTS, game.order[0]);
   game.starting = true;
-  Object.assign(game, { order: shuffle(Object.keys(PARTS)), installed: [], step: 0 });
+  Object.assign(game, { order, installed: [], step: 0 });
   lastScan = { code: '', at: 0 };
   for (const type in PARTS) {
     const slot = $('slot-' + type);
