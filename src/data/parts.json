@@ -4,6 +4,12 @@
     "empty": "img/motherboard.png",
     "full": "img/motherboard-full.png"
   },
+  "score": { "base": 1000, "perSecondLeft": 10 },
+  "gauges": {
+    "cpu": { "label": "処理速度", "base": 50, "up": "処理がもっと速くなる" },
+    "io": { "label": "読み書き速度", "base": 0, "up": "読み書きがもっと速くなる" },
+    "cheap": { "label": "安さ", "base": 100, "up": "もっと安くなる" }
+  },
   "parts": {
     "CPU": {
       "name": "CPU",
@@ -16,8 +22,12 @@
       "desc": "熱くなったCPUを風で冷やす冷却パーツ",
       "boot": "CPU Cooler",
       "area": { "x": 23.8, "y": 1.8, "w": 30.2, "h": 39.8 },
+      "label": "center",
       "image": "img/motherboard-full-with-cooler.png",
-      "requires": ["CPU"]
+      "requires": ["CPU"],
+      "optional": true,
+      "score": 200,
+      "gauge": { "cpu": 15, "cheap": -10 }
     },
     "RAM": {
       "name": "メモリ",
@@ -29,15 +39,24 @@
       "name": "グラボ",
       "desc": "映像を高速に描くことに特化した描画パーツ",
       "boot": "Graphics",
-      "area": { "x": 3.7, "y": 49.4, "w": 74.2, "h": 10.1 }
+      "area": { "x": 3.7, "y": 49.4, "w": 74.2, "h": 10.1 },
+      "optional": true,
+      "score": 300,
+      "gauge": { "cpu": 30, "cheap": -40 }
     },
     "STORAGE": {
       "name": "ストレージ",
       "desc": "写真やゲームなどのデータを保存し続ける保管パーツ",
       "area": { "x": 62.1, "y": 66.3, "w": 36.5, "h": 25.3 },
       "variants": {
-        "001": { "name": "ハードディスク", "desc": "回転する円盤に記録する、大容量で安価なストレージ", "boot": "Hard Disk" },
-        "002": { "name": "SSD", "desc": "半導体チップに記録する、高速で静かなストレージ", "boot": "SSD", "image": "img/motherboard-ssd.png" }
+        "001": {
+          "name": "ハードディスク", "desc": "回転する円盤に記録する、大容量で安価なストレージ", "boot": "Hard Disk",
+          "gauge": { "io": 25, "cheap": -5 }
+        },
+        "002": {
+          "name": "SSD", "desc": "半導体チップに記録する、高速で静かなストレージ", "boot": "SSD", "image": "img/motherboard-ssd.png",
+          "gauge": { "io": 95, "cheap": -15 }
+        }
       }
     }
   }

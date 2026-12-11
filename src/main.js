@@ -1,6 +1,6 @@
 import './style.css';
 import config from './data/config.json';
-import { PARTS, TIME_LIMIT, pieceOf, variantsOf, allPieces, boardImages, setBoardImages, cssUrl, areaStyle, thumb } from './parts.js';
+import { PARTS, TIME_LIMIT, pieceOf, variantsOf, allPieces, boardImages, setBoardImages, cssUrl, areaStyle, thumb, REQUIRED, isRequiredDone, scoreOf, gaugesOf } from './parts.js';
 import { Ranking } from './ranking.js';
 import { startScanner } from './scanner.js';
 import { sound } from './sound.js';
@@ -8,6 +8,7 @@ import { sound } from './sound.js';
 const RING = 264; // タイマー円周（2π×42）
 const SLIDE_MS = 3000; // スタート画面のマザボ画像を切り替える間隔
 const VARIANT_MS = 1500; // ストレージ（ハードディスク / SSD）の画像を切り替える間隔
+const DONE_CODE = 'PC:DONE'; // 「完成」カードのQR
 const SCAN_COOLDOWN_MS = 1500; // 同じQRを続けて読んだときに無視する時間
 const IDLE_MS = 10_000; // 名前入力が止まってから自動で戻る数え直しを再開するまで
 
@@ -59,13 +60,15 @@ function showStart() {
 
 for (const type in PARTS) $('board').insertAdjacentHTML('beforeend', `<div class="slot" id="slot-${type}"></div>`);
 
-// 取り付け済みのパーツだけを前提とする候補からランダムに選ぶ
+// 取り付け済みのパーツだけを前提とする候補からランダムに選ぶ。必須パーツを先に、任意パーツ（optional）を後にする
 function shuffle(parts, prevFirst) {
   const remaining = Object.keys(parts);
   const order = [];
   const installed = new Set();
   while (remaining.length) {
-    const ready = remaining.filter(type => (parts[type].requires ?? []).every(req => installed.has(req)));
+    const satisfied = remaining.filter(type => (parts[type].requires ?? []).every(req => installed.has(req)));
+    const required = satisfied.filter(type => !parts[type].optional);
+    const ready = required.length ? required : satisfied;
     if (!ready.length) throw new Error(`Unresolved part dependencies: ${remaining.join(', ')}`);
 
     // 前回と同じパーツから始めない。ただし候補が1つしかない場合は許容する
@@ -96,7 +99,7 @@ async function startGame() {
   show('game');
   nextPart();
   const ok = await startScanner($('video'), onScan, () => game.playing);
-  if (!ok) $('cam-note').textContent = `カメラが使えません（キー1〜${allPieces().length}でテスト可）`;
+  if (!ok) $('cam-note').textContent = `カメラが使えません（キー1〜${allPieces().length}、完成は0でテスト可）`;
 
   $('count').classList.remove('hidden');
   for (const n of [3, 2, 1]) { $('count').textContent = n; sound.count(); await wait(700); }
@@ -110,7 +113,7 @@ async function startGame() {
   game.timer = setInterval(() => {
     const left = Math.max(0, TIME_LIMIT - elapsed());
     setTimer(left);
-    if (left <= 0) finish(false);
+    if (left <= 0) finish(isRequiredDone(game.installed));
   }, 100);
 }
 
@@ -120,15 +123,28 @@ function setTimer(left) {
   $('timer').classList.toggle('hurry', left <= 10);
 }
 
+const optionalPhase = () => PARTS[game.order[game.step]].optional;
+
 function nextPart() {
-  const type = game.order[game.step], part = PARTS[type];
   document.querySelectorAll('.slot').forEach(s => { s.classList.remove('target'); s.innerHTML = ''; });
-  const slot = $('slot-' + type);
-  slot.classList.add('target');
-  slot.innerHTML = `<div class="slot-label${part.area.y < 10 ? ' below' : ''}">${part.name} をここに入れよう</div>`;
-  showVariants(variantsOf(type));
-  $('order-name').textContent = part.name;
-  $('order-desc').textContent = part.desc;
+  // 任意パーツの段階では、残りの任意パーツをまとめて示し、どれから入れても「完成」カードで終えてもよい
+  const types = optionalPhase() ? game.order.slice(game.step) : [game.order[game.step]];
+  for (const type of types) {
+    const part = PARTS[type];
+    const slot = $('slot-' + type);
+    slot.classList.add('target');
+    slot.innerHTML = `<div class="slot-label ${part.label ?? (part.area.y < 10 ? 'below' : '')}">${part.name} ${optionalPhase() ? 'も入れられる' : 'をここに入れよう'}</div>`;
+  }
+  showVariants(types.flatMap(variantsOf));
+  if (optionalPhase()) {
+    $('order-overline').textContent = '入れると点数アップ（なくてもOK）';
+    $('order-name').textContent = types.map(t => PARTS[t].name).join(' / ');
+    $('order-desc').textContent = '「完成」カードをかざすと、そこで完成になります';
+  } else {
+    $('order-overline').textContent = 'つぎはこれをさがそう';
+    $('order-name').textContent = PARTS[types[0]].name;
+    $('order-desc').textContent = PARTS[types[0]].desc;
+  }
 }
 
 // つぎのパーツの画像。候補が複数（ハードディスク / SSD）なら名前付きで順番に切り替える
@@ -155,11 +171,21 @@ function onScan(text) {
   if (code === lastScan.code && now - lastScan.at < SCAN_COOLDOWN_MS) return;
   lastScan = { code, at: now };
 
+  if (code === DONE_CODE) {
+    if (isRequiredDone(game.installed)) return finish(true);
+    sound.ng();
+    const missing = REQUIRED.filter(t => !game.installed.some(p => p.type === t)).map(t => PARTS[t].name);
+    return toast(`まだ ${missing.join('・')} が入っていないよ`, 'ng');
+  }
+
   const [head, type, id] = code.split(':');
   const piece = head === 'PART' && pieceOf(type, id);
   if (!piece) return;
 
-  if (type === game.order[game.step]) {
+  // 任意パーツの段階では、残っている任意パーツのどれでも受け付ける（順番を入れ替える）
+  const at = game.order.indexOf(type);
+  if (at === game.step || (optionalPhase() && at > game.step)) {
+    [game.order[game.step], game.order[at]] = [game.order[at], game.order[game.step]];
     sound.ok();
     // かざしたパーツの画像（SSD かハードディスクか）でスロットを埋める
     const slot = $('slot-' + type);
@@ -171,7 +197,7 @@ function onScan(text) {
     if (++game.step === game.order.length) finish(true); else nextPart();
   } else {
     sound.ng();
-    toast(game.order.indexOf(type) < game.step ? `${piece.name} はもう入れたよ` : `それは ${piece.name}`, 'ng');
+    toast(at < game.step ? `${piece.name} はもう入れたよ` : `それは ${piece.name}`, 'ng');
   }
 }
 
@@ -179,12 +205,13 @@ async function finish(cleared) {
   game.playing = false;
   clearInterval(game.timer);
   clearInterval(variantTimer);
-  const sec = Number(elapsed().toFixed(1));
+  const sec = Number(Math.min(TIME_LIMIT, elapsed()).toFixed(1));
   // 結果のマザボは、完成画像に専用画像を持つパーツ（SSD・CPUクーラー）の切り抜きを重ねる
   $('result-board').innerHTML = cleared
     ? game.installed.filter(p => p.image).map(p => `<div class="slot crop" style="${areaStyle(p)}"></div>`).join('')
     : '';
   $('result-board').classList.toggle('fail', !cleared);
+  $('result-gauges').innerHTML = '';
   $('pc-name').value = '';
   $('name-field').classList.toggle('hidden', !cleared);
   if (cleared) {
@@ -192,14 +219,16 @@ async function finish(cleared) {
     await wait(900);
     await bootSequence();
     $('result-title').textContent = 'パソコン完成！';
-    $('result-time').innerHTML = `${sec}<small>秒</small>`;
+    $('result-time').innerHTML = `${lastRecord.score}<small>点（${sec}秒）</small>`;
     $('result-rank').textContent = `${Ranking.rankOf(lastRecord.id)}位 / ${Ranking.count()}台中`;
     $('result-sub').textContent = '';
+    renderGauges();
   } else {
     lastRecord = null;
     sound.timeup();
     $('result-title').textContent = 'タイムアップ';
-    $('result-time').innerHTML = `${game.step}<small>/ ${game.order.length} パーツ</small>`;
+    const done = REQUIRED.filter(t => game.installed.some(p => p.type === t)).length;
+    $('result-time').innerHTML = `${done}<small>/ ${REQUIRED.length} パーツ</small>`;
     $('result-rank').textContent = '';
     $('result-sub').textContent = 'もう一回チャレンジしてみよう。';
   }
@@ -220,6 +249,14 @@ async function bootSequence() {
 }
 
 // ===== 結果画面 =====
+
+// 入れたパーツから決まる性能ゲージ（スコアとは無関係）
+function renderGauges() {
+  const { gauges, hint } = gaugesOf(game.installed);
+  $('result-gauges').innerHTML = gauges.map(g =>
+    `<div class="gauge"><span>${g.label}</span><div class="gauge-bar"><i style="width:${g.value}%"></i></div></div>`).join('') +
+    (hint ? `<p class="hint">${hint}</p>` : '');
+}
 
 // 一定時間でスタート画面に戻る。名前を入力している間は止めて、入力が止まったら数え直す
 // （カーソルを置いたまま離れても、いつかは戻るようにフォーカスではなく最後の入力で判断する）
@@ -248,7 +285,7 @@ function renderRanking(el) {
   const n = config.rankingTop;
   const list = Ranking.top(n);
   const row = (r, rank) => `<li class="${r.id === lastRecord?.id ? 'me' : ''}"><span class="rank">${rank}位</span>` +
-    `<span class="name">${esc(r.name || 'ななしのパソコン')}</span><span class="time">${r.time.toFixed(1)}秒</span></li>`;
+    `<span class="name">${esc(r.name || 'ななしのパソコン')}</span><span class="time">${r.score}点<small>（${r.time.toFixed(1)}秒）</small></span></li>`;
   let html = list.map((r, i) => row(r, i + 1)).join('');
   const myRank = lastRecord && el.id === 'result-ranking' ? Ranking.rankOf(lastRecord.id) : 0;
   if (myRank > n) html += `<li class="gap">…</li>` + row({ ...lastRecord, name: $('pc-name').value.trim() }, myRank);
@@ -260,6 +297,7 @@ function renderRanking(el) {
 // テスト用：数字キーでQR読み取りの代わり（名前入力中は無効）
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
+  if (e.key === '0') return onScan(DONE_CODE);
   const piece = allPieces()[e.key - 1];
   if (piece) onScan(`PART:${piece.type}:${piece.id}`);
 });

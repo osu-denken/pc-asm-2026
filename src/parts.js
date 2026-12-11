@@ -45,3 +45,47 @@ export function thumb(piece) {
   const ratio = piece.area.w / piece.area.h;
   return `<div class="thumb"><div class="crop" style="${areaStyle(piece)}--r:${ratio}"></div></div>`;
 }
+
+// 完成に必要なパーツ（optional でないもの）
+export const REQUIRED = Object.keys(PARTS).filter(type => !PARTS[type].optional);
+export const isRequiredDone = installed => REQUIRED.every(type => installed.some(p => p.type === type));
+
+// スコア：基本点＋任意パーツの点数＋残り時間の点数。過去の記録も計算できるよう、boot 名の一覧から求める
+export function scoreOf(time, boots) {
+  const bonus = allPieces().filter(p => p.score && boots.includes(p.boot)).reduce((sum, p) => sum + p.score, 0);
+  const left = Math.max(0, TIME_LIMIT - time);
+  return data.score.base + bonus + Math.round(left * data.score.perSecondLeft);
+}
+
+// 性能ゲージ（0〜100）と、一番低いゲージを上げる方法の一言
+export function gaugesOf(installed) {
+  const gauges = Object.entries(data.gauges).map(([key, g]) => {
+    const value = installed.reduce((v, p) => v + (p.gauge?.[key] ?? 0), g.base);
+    return { key, label: g.label, up: g.up, value: Math.min(100, Math.max(0, value)) };
+  });
+  // 低いゲージから順に、上げる方法が見つかったものを使う
+  for (const g of [...gauges].sort((a, b) => a.value - b.value)) {
+    const best = improvements(installed, g.key).sort((a, b) => b.delta - a.delta)[0];
+    if (best) return { gauges, hint: `${best.text}、${g.up}` };
+  }
+  return { gauges, hint: '' };
+}
+
+// 構成を1か所変えたときに、そのゲージが上がる方法の一覧
+function improvements(installed, key) {
+  const g = p => p.gauge?.[key] ?? 0;
+  const list = [];
+  for (const type in PARTS) {
+    const current = installed.find(p => p.type === type);
+    if (!current) {
+      // 入れていない任意パーツを入れる
+      if (PARTS[type].optional) for (const p of variantsOf(type)) list.push({ delta: g(p), text: `${p.name}を入れると` });
+      continue;
+    }
+    // 別の種類（ハードディスク → SSD など）に替える
+    for (const p of variantsOf(type)) if (p.id !== current.id) list.push({ delta: g(p) - g(current), text: `${p.name}にすると` });
+    // 任意パーツを外す
+    if (PARTS[type].optional) list.push({ delta: -g(current), text: `${current.name}を外すと` });
+  }
+  return list.filter(x => x.delta > 0);
+}

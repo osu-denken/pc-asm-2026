@@ -1,3 +1,5 @@
+import { scoreOf } from './parts.js';
+
 // ランキング：ブラウザ（localStorage）に保存し、同期先（.env の VITE_SYNC_URL）があればネット接続時に送る
 export const Ranking = (() => {
   const KEY = 'pc-asm-ranking';
@@ -9,7 +11,9 @@ export const Ranking = (() => {
   function save(list) {
     try { localStorage.setItem(KEY, JSON.stringify(list)); } catch {}
   }
-  function sorted() { return load().sort((a, b) => a.time - b.time); }
+  // スコアの高い順。同点ならタイムの短い順
+  const withScore = r => ({ ...r, score: scoreOf(r.time, r.parts) });
+  function sorted() { return load().map(withScore).sort((a, b) => b.score - a.score || a.time - b.time); }
 
   function newId() {
     return crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -21,7 +25,7 @@ export const Ranking = (() => {
     list.push(rec);
     save(list);
     push();
-    return rec;
+    return withScore(rec);
   }
 
   function rename(id, name) {
@@ -40,8 +44,8 @@ export const Ranking = (() => {
   // Excel で文字化けしないよう BOM 付き CSV で書き出す
   function exportCsv() {
     const esc = v => `"${String(v).replace(/"/g, '""')}"`;
-    const rows = sorted().map((r, i) => [i + 1, r.name, r.time, r.parts.join(' '), r.at].map(esc).join(','));
-    const csv = '﻿順位,名前,タイム(秒),パーツ,日時\n' + rows.join('\n');
+    const rows = sorted().map((r, i) => [i + 1, r.name, r.score, r.time, r.parts.join(' '), r.at].map(esc).join(','));
+    const csv = '﻿順位,名前,スコア,タイム(秒),パーツ,日時\n' + rows.join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = `ranking-${new Date().toISOString().slice(0, 10)}.csv`;

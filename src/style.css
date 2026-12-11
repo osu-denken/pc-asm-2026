@@ -92,6 +92,8 @@ button svg { width: 36px; height: 36px; fill: currentColor; }
   box-shadow: 0 4px 12px rgba(0,0,0,.5); z-index: 1;
 }
 .slot-label.below { top: auto; bottom: -14px; transform: translate(-50%, 100%); }
+/* 上下どちらに出しても他のスロットの吹き出しと重なる場合は、parts.json の "label": "center" で中央に出す */
+.slot-label.center { top: 50%; transform: translate(-50%, -50%); }
 .slot.done { animation: snap .45s var(--ease); }
 @keyframes pulse { 50% { outline-color: rgba(255,184,112,.3); } }
 @keyframes snap { from { transform: scale(1.12); filter: brightness(1.6); } }
@@ -156,6 +158,12 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 #result { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; padding: 56px 72px; }
 #result-board { position: relative; aspect-ratio: 1 / 1; width: 100%; max-height: calc(100vh - 112px); justify-self: center; background: var(--full) center / cover; }
 #result-board.fail { background-image: var(--empty); filter: saturate(.4) brightness(.6); }
+#result-gauges { display: grid; gap: 8px; width: 100%; }
+#result-gauges:empty { display: none; }
+.gauge { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 12px; font-size: 18px; }
+.gauge-bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.12); overflow: hidden; }
+.gauge-bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.hint { margin-top: 4px; font-size: 18px; color: var(--tertiary); }
 .result-text { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 #result-title { font-size: 48px; font-weight: 700; }
 #result-time { font-size: 96px; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -186,6 +194,7 @@ aside { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 .ranking li .rank { color: var(--on-surface-variant); }
 .ranking li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ranking li .time { font-variant-numeric: tabular-nums; }
+.ranking li .time small { font-size: .75em; color: var(--on-surface-variant); }
 .ranking li.me { color: var(--tertiary); font-weight: 700; }
 .ranking li.gap { display: block; border: none; text-align: center; color: var(--on-surface-variant); }
 .ranking .empty { font-size: 18px; color: var(--on-surface-variant); padding: 6px 0; }
