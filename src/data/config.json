@@ -1,4 +1,5 @@
 {
   "resultReturnSec": 60,
-  "rankingTop": 5
+  "rankingTop": 5,
+  "camera": { "width": 1280, "height": 720 }
 }

@@ -98,7 +98,7 @@ async function startGame() {
   setTimer(TIME_LIMIT);
   show('game');
   nextPart();
-  const ok = await startScanner($('video'), onScan, () => game.playing);
+  const ok = await startScanner($('video'), onScan, () => game.playing, config.camera);
   if (!ok) $('cam-note').textContent = `カメラが使えません（キー1〜${allPieces().length}、完成は0でテスト可）`;
 
   $('count').classList.remove('hidden');

@@ -7,10 +7,10 @@ const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
 // video にカメラ映像を出し、isActive() の間に読めたQRを onText に渡す。カメラが使えなければ false
-export async function startScanner(video, onText, isActive) {
+export async function startScanner(video, onText, isActive, size = { width: 640, height: 480 }) {
   if (stream) return true;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: size.width, height: size.height } });
   } catch {
     return false;
   }
