@@ -1,6 +1,7 @@
 // カメラ＆QR読み取り（BarcodeDetector があれば使い、なければ jsQR）
 import jsQR from 'jsqr';
 
+const CROP = 0.68; // 読み取る範囲（映像の幅・高さに対する割合）
 let stream, detector;
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -33,8 +34,11 @@ async function read(video) {
     const codes = await detector.detect(video).catch(() => []);
     return codes[0]?.rawValue;
   }
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  ctx.drawImage(video, 0, 0);
-  return jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data;
+  // 画面の白枠（四辺から16%内側）に合わせて中央だけを読む。範囲が狭いほど1回の読み取りが速い
+  const w = Math.round(video.videoWidth * CROP), h = Math.round(video.videoHeight * CROP);
+  canvas.width = w;
+  canvas.height = h;
+  ctx.drawImage(video, (video.videoWidth - w) / 2, (video.videoHeight - h) / 2, w, h, 0, 0, w, h);
+  // カードは白地に黒のQRなので、色を反転した読み取りは行わない（読み取り時間が約半分になる）
+  return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data;
 }
