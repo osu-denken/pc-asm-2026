@@ -14,6 +14,11 @@ export async function startScanner(video, onText, isActive) {
   } catch {
     return false;
   }
+  // オートフォーカスに対応したカメラなら、常にピントを合わせ続けるようにする
+  const [track] = stream.getVideoTracks();
+  if (track.getCapabilities?.().focusMode?.includes('continuous')) {
+    await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  }
   video.srcObject = stream;
   await video.play();
   if ('BarcodeDetector' in window) detector = new BarcodeDetector({ formats: ['qr_code'] });
